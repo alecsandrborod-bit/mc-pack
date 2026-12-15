@@ -13,6 +13,10 @@ file = "config/voicechat/voicechat-client.properties"
 hash = "02efa598cceaf212f7213e70e01763a5df36fdfdb53255bc5a110f9000e663e5"
 
 [[files]]
+file = "kubejs/assets/mythicmounts/lang/ru_ru.json"
+hash = "dfffca3d7a3cfb0371865c54494d9c5a6fbc8fe658f243491b9b5461df243beb"
+
+[[files]]
 file = "kubejs/client_scripts/keymap.js"
 hash = "6e9b40090c234487d8fd05ff48b7d9f2f00d5191c7cf833a3ba1180ca00d7efa"
 
