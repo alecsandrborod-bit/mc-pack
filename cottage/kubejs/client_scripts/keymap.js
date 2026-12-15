@@ -1,6 +1,6 @@
 // Раскладка клавиш Cottage Witch (без конфликтов). Применяется один раз на версию.
 // Чтобы разослать новую раскладку всем — поменяй KEYMAP_VERSION и значения ниже.
-const KEYMAP_VERSION = 3
+const KEYMAP_VERSION = 4
 const KEYMAP_MARK = 'kubejs/config/keymap_version.json'
 
 const KEYMAP = {
@@ -33,7 +33,7 @@ const KEYMAP = {
   'key.mute_microphone': 'key.keyboard.unknown',
   'key.nutritionalbalance.opennutrientgui': 'key.keyboard.j',
   'key.observable.profile': 'key.keyboard.unknown',
-  'key.personality.crawl': 'key.keyboard.p',
+  'key.personality.crawl': 'key.keyboard.x',
   'key.personality.sit': 'key.keyboard.o',
   'key.socialInteractions': 'key.keyboard.unknown',
   'key.toastcontrol.clear': 'key.keyboard.unknown',
@@ -56,8 +56,13 @@ ClientEvents.loggedIn(event => {
     var InputConstants = Java.loadClass('com.mojang.blaze3d.platform.InputConstants')
     var KeyModifier = Java.loadClass('net.minecraftforge.client.settings.KeyModifier')
     var KeyMapping = Java.loadClass('net.minecraft.client.KeyMapping')
+    var i
     var arr = Client.options.keyMappings
-    var i, km, want, parts, key, mod
+    // если у игрока есть мод с клавишей на X (XRay), ползти ставим на C
+    for (i = 0; i < arr.length; i++) {
+      if (String(arr[i].getName()) == 'xray.config.toggle') { KEYMAP['key.personality.crawl'] = 'key.keyboard.c' }
+    }
+    var km, want, parts, key, mod
     for (i = 0; i < arr.length; i++) {
       km = arr[i]
       want = KEYMAP[String(km.getName())]
