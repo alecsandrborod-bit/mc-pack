@@ -45,7 +45,20 @@ ClientEvents.loggedIn(event => {
     }
     if (avail.contains(PACKS_RU)) sel.add(PACKS_RU) // перевод всегда сверху
     repo.setSelected(sel)
-    Client.options.updateResourcePacks(repo)
+    // как в меню «Наборы ресурсов» Minecraft 1.19.2 (OptionsScreen.updatePackList)
+    var opts = Client.options
+    opts.resourcePacks.clear()
+    opts.incompatibleResourcePacks.clear()
+    var pit = repo.getSelectedPacks().iterator()
+    var pack
+    while (pit.hasNext()) {
+      pack = pit.next()
+      if (pack.isFixedPosition()) continue
+      opts.resourcePacks.add(pack.getId())
+      if (!pack.getCompatibility().isCompatible()) opts.incompatibleResourcePacks.add(pack.getId())
+    }
+    opts.save()
+    Client.reloadResourcePacks()
   } catch (e) {
     console.error('[packs] failed: ' + e)
     return
