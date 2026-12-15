@@ -14,14 +14,9 @@ hash = "6e9b40090c234487d8fd05ff48b7d9f2f00d5191c7cf833a3ba1180ca00d7efa"
 
 [[files]]
 file = "kubejs/client_scripts/packs.js"
-hash = "bae82bb50f3e0c31a0f0e9ea4110513c725074ef0ce0a2b0728bd733142eb350"
+hash = "5be95b405a93d1b993273c35001794e7505e27b28594f22ebe37137c54339aa6"
 
 [[files]]
 file = "mods/toms-storage.pw.toml"
 hash = "9c2b39620ae142b0d79abaac7415ea4c498a9ff5533468ed0fd345ba2ace6874"
-metafile = true
-
-[[files]]
-file = "shaderpacks/complementary-reimagined.pw.toml"
-hash = "29daa8d492e9d4f7ca28019564a0fd3865037fd21ee1e47ae94bfc71b22de141"
 metafile = true
