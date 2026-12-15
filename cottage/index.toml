@@ -6,7 +6,7 @@ hash = "02efa598cceaf212f7213e70e01763a5df36fdfdb53255bc5a110f9000e663e5"
 
 [[files]]
 file = "kubejs/client_scripts/keymap.js"
-hash = "c4fd16b24ae87188c49df3d1b251e782f7b3368caf604fd9e896852a40e40d9d"
+hash = "6e9b40090c234487d8fd05ff48b7d9f2f00d5191c7cf833a3ba1180ca00d7efa"
 
 [[files]]
 file = "mods/toms-storage.pw.toml"
