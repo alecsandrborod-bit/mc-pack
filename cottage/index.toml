@@ -1,6 +1,10 @@
 hash-format = "sha256"
 
 [[files]]
+file = "config/friendsandfoes.json"
+hash = "baf34d4db70b959ede32f803ca3ca7c1e1fb680ae08eabdc2baf38848eef3f3a"
+
+[[files]]
 file = "config/voicechat/voicechat-client.properties"
 hash = "02efa598cceaf212f7213e70e01763a5df36fdfdb53255bc5a110f9000e663e5"
 
