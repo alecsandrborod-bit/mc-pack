@@ -1,0 +1,14 @@
+hash-format = "sha256"
+
+[[files]]
+file = "config/voicechat/voicechat-client.properties"
+hash = "02efa598cceaf212f7213e70e01763a5df36fdfdb53255bc5a110f9000e663e5"
+
+[[files]]
+file = "kubejs/client_scripts/keymap.js"
+hash = "4f35a9d9f82cb1a389153ebe44c61299703068554d80ade210d2e5dc3c7dd74c"
+
+[[files]]
+file = "mods/toms-storage.pw.toml"
+hash = "9c2b39620ae142b0d79abaac7415ea4c498a9ff5533468ed0fd345ba2ace6874"
+metafile = true
