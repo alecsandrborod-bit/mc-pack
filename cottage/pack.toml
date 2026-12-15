@@ -1,12 +1,12 @@
 name = "Cottage Witch RU"
 author = "MorniStar"
-version = "2.0.5"
+version = "2.0.6"
 pack-format = "packwiz:1.1.0"
 
 [index]
 file = "index.toml"
 hash-format = "sha256"
-hash = "38f3357fdae7987add2a136939e525e8bc912769638592358b0cae9654a1cfc3"
+hash = "d0c2b29257658dc7f5aad4240955e90df3928b519aaaa035137c0e58dd60d916"
 
 [versions]
 forge = "43.4.2"
