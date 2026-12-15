@@ -1,6 +1,6 @@
 // Раскладка клавиш Cottage Witch (без конфликтов). Применяется один раз на версию.
 // Чтобы разослать новую раскладку всем — поменяй KEYMAP_VERSION и значения ниже.
-const KEYMAP_VERSION = 2
+const KEYMAP_VERSION = 3
 const KEYMAP_MARK = 'kubejs/config/keymap_version.json'
 
 const KEYMAP = {
@@ -42,7 +42,9 @@ const KEYMAP = {
   'keybind.luggage.call': 'key.keyboard.semicolon',
   'keybind.luggage.wait': 'key.keyboard.semicolon:ALT',
   'quark.keybind.change_hotbar': 'key.keyboard.unknown',
-  'quark.keybind.variant_selector': 'key.keyboard.unknown'
+  'quark.keybind.variant_selector': 'key.keyboard.unknown',
+  'key.toms_storage.open_terminal': 'key.keyboard.y',
+  'gui.xaero_minimap_settings': 'key.keyboard.unknown'
 }
 
 ClientEvents.loggedIn(event => {
@@ -64,6 +66,7 @@ ClientEvents.loggedIn(event => {
       key = InputConstants.getKey(parts[0])
       mod = parts.length > 1 ? KeyModifier.valueFromString(parts[1]) : KeyModifier.NONE
       km.setKeyModifierAndCode(mod, key)
+      km.setKey(key)
       changed++
     }
     KeyMapping.resetMapping()
