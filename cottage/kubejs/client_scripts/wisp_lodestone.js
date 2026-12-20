@@ -1,4 +1,4 @@
-// Cottage Witch • Wisp 3.0 | kubejs/client_scripts/wisp_lodestone.js
+// Cottage Witch • Wisp 3.1 | kubejs/client_scripts/wisp_lodestone.js
 // Только локальные частицы. Включение и цвет принадлежат серверу.
 ;(function () {
   var DEBUG = false
@@ -97,10 +97,7 @@
   var still = [0,0,0]
   function fx(f,q,type,col,size,end,alpha,life,motion,spin) {
     if (f.count >= 24) return
-    if (!f.afk) {
-      var d = (f.cy*q[2]-f.sy*q[0])*f.cp - q[1]*f.sp, r2 = dot(q,q)
-      if (r2 < 0.25 || (d > 0 && d*d > r2*(f.peek ? 0.74 : 0.30))) return
-    }
+    if (dot(q,q) < 0.09) return  // только не в упор к камере
     var p = add(f.eye,q,1), v = motion || still
     var b = B.create(type).setRenderType(Blend.ADDITIVE).setColorData(col)
       .setScaleData(G.create(size,end).build())
@@ -173,15 +170,22 @@
       if (s.trick === 'twirl') { r += 0.26*w*Math.cos(2*h); y += 0.26*w*Math.sin(2*h) }
       if (s.n >= s.duration) s.trick = ''
     }
-    s.speed += (s.dir*speed-s.speed)*0.18
-    s.a = wrap(s.a+s.speed)
-    var rel = wrap(s.a-f.yaw)
-    if (Math.abs(rel) < 1.38) {
-      s.dir = sign(rel)
-      s.a = f.yaw + s.dir*1.38
-      s.speed = 0.012*s.dir
+    // 3.1: орбита живёт в мире. Если игрок сам повернулся к огоньку, тот
+    // задерживается (~5 с), даёт себя разглядеть и потом мягко уходит вбок.
+    // Сам по себе в центр кадра не залетает: у края обзора плавно разворачивается.
+    var rel = wrap(s.a-f.yaw), ar = Math.abs(rel)
+    if (ar < 0.75) {
+      if ((s.out || 0) > 20) s.seen = 0
+      s.out = 0
+      if (ar < 0.45 && (s.seen || 0) < 110) { s.seen = (s.seen || 0)+1; speed *= 0.08; s.speed *= 0.85 }
+      else { s.dir = sign(rel); if (s.seen >= 110) speed *= 1.4 }
+    } else {
+      s.out = (s.out || 0)+1
+      if (s.out > 20 && ar < 1.25 && s.dir === -sign(rel)) s.dir = sign(rel)
     }
-    return [-Math.sin(s.a)*r,y,Math.cos(s.a)*r]
+    s.speed += (s.dir*speed-s.speed)*0.08
+    s.a = wrap(s.a+s.speed)
+    return [-Math.sin(s.a)*r,y+f.lift,Math.cos(s.a)*r]
   }
 
   // 30 точек, обновление за пять тиков. Улыбка подмигивает.
@@ -279,9 +283,18 @@
 
   function draw(s,f,target) {
     if (!target) return
-    if (!s.q) { s.q = target; s.v = [0,0,0] }
-    s.v = add(add(still,s.v,0.52),add(target,s.q,-1),0.19)
-    s.q = add(s.q,s.v,Math.min(1,0.24/Math.sqrt(dot(s.v,s.v)+0.000001)))
+    // 3.1: огонёк живёт в мировых координатах и догоняет цель пружиной,
+    // поэтому не прилипает к камере, отстаёт на бегу и плавно реагирует на присед.
+    var tw = add(f.eye,target,1)
+    if (!s.q || !s.w) { s.w = tw; s.v = [0,0,0] }
+    var gap = add(tw,s.w,-1)
+    if (dot(gap,gap) > 36) { s.w = tw; s.v = [0,0,0]; s.prev = null; gap = [0,0,0] }
+    var tight = f.afk || f.peek
+    s.v = add(add([0,0,0],s.v,tight ? 0.6 : 0.8),gap,tight ? 0.16 : 0.07)
+    var vel = Math.sqrt(dot(s.v,s.v))
+    if (vel > 0.85) s.v = add([0,0,0],s.v,0.85/vel)
+    s.w = add(s.w,s.v,1)
+    s.q = add(s.w,f.eye,-1)
     var q = s.q, c = f.c, a = s.t*0.19+s.phase
     var size = (1+0.06*Math.sin(a)+0.035*Math.sin(2.7*a))*f.pulse
     if (!f.afk && !f.peek) size *= 0.8
@@ -344,6 +357,8 @@
     }
     if (s.eye !== eye) s.wake = true
     s.eye = eye
+    // Плавная высота глаз: при приседании огонёк не дёргается вниз.
+    s.eyeS = s.eyeS == null ? eye : s.eyeS+(eye-s.eyeS)*0.08
 
     // Дополнительный сигнал активности, если Rhino видит эти свойства.
     if (s.idle > 0 && !s.noHands) {
@@ -377,8 +392,8 @@
     var cp = Math.cos(pitch), sp = Math.sin(pitch)
     var f = {
       level:p.level, c:palette(s), count:0,
-      eye:[pos[0],pos[1]+eye,pos[2]], yaw:yaw, cy:Math.cos(yaw), sy:Math.sin(yaw),
-      cp:cp, sp:sp, scale:Math.max(0.45,Math.min(1,(eye-0.12)/Math.max(0.1,2.04*sp+0.56*cp))),
+      eye:[pos[0],pos[1]+s.eyeS,pos[2]], lift:1.62-s.eyeS, yaw:yaw, cy:Math.cos(yaw), sy:Math.sin(yaw),
+      cp:cp, sp:sp, scale:Math.max(0.45,Math.min(1,(s.eyeS-0.12)/Math.max(0.1,2.04*sp+0.56*cp))),
       afk:s.idle >= AFK, peek:false, pulse:1
     }
     var target = f.afk ? play(s,f) : roam(s,f)
@@ -386,7 +401,7 @@
     if (DEBUG && (s.t%100 === 0 || s.t===1 || (s.anim && s.k===1))) {
       var mode = f.afk ? 'afk/'+(s.anim || 'hover') : (f.peek ? 'peek' : 'roam/'+(s.trick || 'orbit'))
       console.info('[wisp-client] tick='+s.t+' idle='+s.idle+' mode='+mode+' c='+s.c+
-        ' eye='+eye+' rel=('+s.q[0].toFixed(2)+','+(eye+s.q[1]).toFixed(2)+','+s.q[2].toFixed(2)+') particles='+f.count)
+        ' eye='+eye+' seen='+(s.seen||0)+' rel=('+s.q[0].toFixed(2)+','+(s.eyeS+s.q[1]).toFixed(2)+','+s.q[2].toFixed(2)+') particles='+f.count)
     }
     if (s.anim && s.k>=100) { s.anim = ''; s.gap = 26+rand(29) }
   }
