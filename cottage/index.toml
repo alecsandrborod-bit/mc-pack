@@ -25,6 +25,10 @@ file = "kubejs/client_scripts/packs.js"
 hash = "5be95b405a93d1b993273c35001794e7505e27b28594f22ebe37137c54339aa6"
 
 [[files]]
+file = "kubejs/client_scripts/wisp_lodestone.js"
+hash = "3146678252b982f6df0aca247df776f6c906bd778d13388875d126b485ef9de6"
+
+[[files]]
 file = "mods/toms-storage.pw.toml"
 hash = "9c2b39620ae142b0d79abaac7415ea4c498a9ff5533468ed0fd345ba2ace6874"
 metafile = true
