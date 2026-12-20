@@ -1,68 +1,145 @@
-// Cottage Witch • Wisp 3.2 | kubejs/client_scripts/wisp_lodestone.js
-// Только локальные частицы. Включение и цвет принадлежат серверу.
+// Cottage Witch • Wisp 3.3 | kubejs/client_scripts/wisp_lodestone.js
+// Совместим с сервером 3.2. Состояние и цвет задаёт сервер.
 ;(function () {
-  var DEBUG = false
-  var ENABLED = true
-  if (!ENABLED) return
-  var B, Registry, G, C, Spin, Blend, wisp, star, sparkle, twinkle
-  var live = true, clock = 0, until = 0, value = 0, current = null
-  var AFK = 300
+  var DEBUG = true
+  var RENDER = 'auto'  // auto | sheet | native | server
+  var clock = 0, until = 0, value = 0, current = null, live = true
+  var AFK = 300, path = '', failed = {}, irisStatus = 'unknown'
+  var root = 'team.lodestar.lodestone.', lib = root+'systems.particle.'
+  var B, Registry, G, C, Spin, Blend, Iris, types, baseType
+  var Opt, Particle, Sheets, Id, sheet, soft, glint, engine, rod
+  var enqueue, createRod, lifeKey, colorKey, scaleKey
+  var wisp = 'wisp', star = 'star', sparkle = 'sparkle', twinkle = 'twinkle'
 
-  function stop(err) {
-    if (!live) return
-    live = false
-    current = null
-    console.error('[wisp-client] Отключён до перезапуска, ждём серверный эффект. '+err)
+  try { Iris = Java.loadClass('net.irisshaders.iris.api.v0.IrisApi') }
+  catch (ignored) { Iris = null }
+
+  function shaders() {
+    if (Iris) {
+      try {
+        var a = String(Iris.getInstance().isShaderPackInUse())
+        if (a === 'true' || a === 'false') return a
+      } catch (ignored) {}
+    }
+    // Даже если API недоступен, выбираем стандартный проход Minecraft.
+    return 'unknown'
   }
 
-  // Не запрашивать переключение, если клиенту недоступен Lodestone.
-  try {
-    var root = 'team.lodestar.lodestone.'
-    var lib = root+'systems.particle.'
-    B = Java.loadClass(lib+'WorldParticleBuilder')
+  function field(obj,name,srg) {
+    try { var v = obj[name]; if (v != null) return v } catch (ignored) {}
+    var raw = obj[srg]
+    if (raw == null) throw 'Нет поля '+name+' / '+srg
+    return raw
+  }
+
+  // Выбираем имя до вызова. Повторный вызов после ошибки мог бы удвоить частицы.
+  function method(obj,name,srg) {
+    try { if (obj[name] != null) return name } catch (ignored) {}
+    if (obj[srg] == null) throw 'Нет метода '+name+' / '+srg
+    return srg
+  }
+
+  function sprite(id) {
+    var ss = Sheets.getSpriteSet(new Id('minecraft',id))
+    if (!ss) throw 'Нет набора спрайтов minecraft:'+id
+    // Проверяем первый кадр до передачи в очередь рендера.
+    var first = ss[method(ss,'get','m_5819_')](0,1)
+    if (!first) throw 'Пустой набор minecraft:'+id
+    return ss
+  }
+
+  function prepare(kind) {
+    if (kind !== 'additive') engine = field(Client,'particleEngine','f_91061_')
+    if (kind === 'native') {
+      rod = field(Java.loadClass('net.minecraft.core.particles.ParticleTypes'),'END_ROD','f_123810_')
+      createRod = method(engine,'createParticle','m_107370_')
+      lifeKey = null
+      return
+    }
     Registry = Java.loadClass(root+'registry.common.particle.LodestoneParticleRegistry')
     G = Java.loadClass(lib+'data.GenericParticleData')
     C = Java.loadClass(lib+'data.ColorParticleData')
     Spin = Java.loadClass(lib+'data.SpinParticleData')
+    baseType = Registry.WISP_PARTICLE.get()
+    if (!baseType) throw 'Нет WISP_PARTICLE'
+    if (kind === 'sheet') {
+      Opt = Java.loadClass(lib+'world.WorldParticleOptions')
+      Particle = Java.loadClass(lib+'world.GenericParticle')
+      Sheets = Java.loadClass(root+'registry.common.particle.LodestoneScreenParticleRegistry')
+      Id = Java.loadClass('net.minecraft.resources.ResourceLocation')
+      var P = Java.loadClass('net.minecraft.client.particle.ParticleRenderType')
+      sheet = field(P,'PARTICLE_SHEET_TRANSLUCENT','f_107431_')
+      // Только спрайты из локального атласа. Вспышку фейерверка не создаём.
+      soft = sprite('flash')
+      glint = sprite('electric_spark')
+      enqueue = method(engine,'add','m_107344_')
+      return
+    }
+    B = Java.loadClass(lib+'WorldParticleBuilder')
     Blend = Java.loadClass(lib+'world.LodestoneWorldParticleRenderType')
-  } catch (err) { stop(err); return }
-
-  // 3.2: частицы Lodestone не видны с шейдерами Oculus (у них свои GL-шейдеры).
-  // Если шейдер включён, отдаём огонёк серверу: он рисует ванильными частицами,
-  // которые видны с шейдерами (и другим игрокам). Выключил шейдер — снова Lodestone.
-  var Iris = null, shaded = false
-  try { Iris = Java.loadClass('net.irisshaders.iris.api.v0.IrisApi') } catch (ignored) { Iris = null }
-  function shaders() {
-    if (!Iris) return false
-    try { return String(Iris.getInstance().isShaderPackInUse()) === 'true' } catch (err) { Iris = null; return false }
+    types = {wisp:baseType, sparkle:Registry.SPARKLE_PARTICLE.get(),
+      twinkle:Registry.TWINKLE_PARTICLE.get(), star:Registry.STAR_PARTICLE.get()}
   }
 
-  function prepare() {
-    wisp = Registry.WISP_PARTICLE.get()
-    sparkle = Registry.SPARKLE_PARTICLE.get()
-    twinkle = Registry.TWINKLE_PARTICLE.get()
-    star = Registry.STAR_PARTICLE.get()
-    B.create(wisp).setRenderType(Blend.ADDITIVE).setScaleData(G.create(0.1,0).build())
-      .setTransparencyData(G.create(1,0).build()).setSpinData(Spin.create(0.02).build())
-      .setColorData(C.create(1,1,1,1,1,1).build()).setLifetime(3).enableNoClip()
-    if (DEBUG) console.info('[wisp-client] Lodestone готов')
+  function release(p,reason) {
+    if (!live) return
+    live = false
+    current = null
+    until = value = 0
+    path = 'server'
+    if (DEBUG) console.info('[wisp-client] path=server particles=0 reason='+reason)
+    try { p.sendData('cw_wisp_vanilla_3',{v:3}) }
+    catch (err) { console.error('[wisp-client] Ждём истечения аренды на сервере. '+err) }
+  }
+
+  function disable(kind,err) {
+    if (!failed[kind]) console.error('[wisp-client] path='+kind+' отключён до переподключения. '+err)
+    failed[kind] = true
+    path = ''
+  }
+
+  function choose(p) {
+    var sh = shaders()
+    var prefer = RENDER === 'auto' && sh === 'false'
+    var modes = RENDER === 'server' ? [] : RENDER === 'native' ? ['native'] :
+      (prefer ? ['additive','sheet','native'] : ['sheet','native'])
+    for (var i = 0; i < modes.length; i++) {
+      var kind = modes[i]
+      if (failed[kind]) continue
+      try {
+        if (kind !== path) prepare(kind)
+        if (DEBUG && (kind !== path || irisStatus !== sh))
+          console.info('[wisp-client] shaders='+sh+' path='+kind+' setting='+RENDER)
+        path = kind
+        irisStatus = sh
+        return
+      } catch (err) { disable(kind,err) }
+    }
+    release(p,RENDER === 'server' ? 'forced' : 'no-local-path')
   }
 
   NetworkEvents.dataReceived('cw_wisp_state_3',function (e) {
-    if (!live) return
+    if (!live || !until) return
     try {
       var v = Number(e.data.getInt('value'))
-      if (!(v >= 0 && v <= 9)) return
-      if (DEBUG && (v !== value || !until)) console.info('[wisp-client] sync='+v)
+      if (!(v >= 0 && v <= 9 && v === Math.floor(v))) return
+      if (DEBUG && v !== value) console.info('[wisp-client] sync='+v+' path='+path)
       if (!v || !value) current = null
       value = v
       until = clock+105
-    } catch (err) { stop(err) }
+    } catch (err) {
+      console.error('[wisp-client] state: '+err)
+      until = -1
+    }
   })
 
   ClientEvents.loggedOut(function () {
-    current = null
+    current = engine = soft = glint = null
     value = clock = until = 0
+    live = true
+    path = ''
+    failed = {}
+    irisStatus = 'unknown'
   })
 
   var PI = 3.141592653589793, TAU = 2 * PI, RAD = PI / 180
@@ -100,21 +177,50 @@
       return [base+r*r*weight,base+g*g*weight,base+b*b*weight]
     }
     var hue = rgb(1,0), hot = rgb(0.45,0.55), pale = rgb(0.15,0.85)
-    function shade(x,y) { return C.create(x[0],x[1],x[2],y[0],y[1],y[2]).build() }
+    function shade(x,y) { return path === 'native' ? x : C.create(x[0],x[1],x[2],y[0],y[1],y[2]).build() }
     return {body:shade(hot,hue),glow:shade(hue,hue),light:shade(pale,hot),ink:shade(hue,hot)}
   }
 
   var still = [0,0,0]
   function fx(f,q,type,col,size,end,alpha,life,motion,spin) {
-    if (f.count >= 24) return
-    if (dot(q,q) < 0.09) return  // только не в упор к камере
-    var p = add(f.eye,q,1), v = motion || still
-    var b = B.create(type).setRenderType(Blend.ADDITIVE).setColorData(col)
-      .setScaleData(G.create(size,end).build())
-      .setTransparencyData(G.create(alpha,0).build())
-      .setLifetime(life).enableNoClip().setMotion(v[0],v[1],v[2])
-    if (spin) b.setSpinData(Spin.create(spin).build())
-    b.spawn(f.level,p[0],p[1],p[2])
+    if (f.count >= 24 || dot(q,q) < 0.09) return
+    var v = motion || still, p = add(f.eye,q,1)
+    if (path === 'native') {
+      // У end_rod нет мягкой альфы. Большое пятно заменять крупным крестом не нужно.
+      if (alpha < 0.2) return
+      var spark = engine[createRod](rod,p[0],p[1],p[2],v[0],v[1],v[2])
+      if (!spark) throw 'END_ROD не создан'
+      f.count++ // createParticle уже добавил искру в очередь
+      if (!lifeKey) {
+        lifeKey = method(spark,'setLifetime','m_107257_')
+        colorKey = method(spark,'setColor','m_107253_')
+        scaleKey = method(spark,'scale','m_6569_')
+      }
+      spark[lifeKey](life)
+      spark[colorKey](col[0],col[1],col[2])
+      spark[scaleKey](Math.max(0.12,Math.min(1.05,size*7.4)))
+      return
+    }
+    if (path === 'sheet') {
+      var o = new Opt(baseType)
+      o.renderType = sheet
+      o.noClip = true
+      o.colorData = col
+      o.scaleData = G.create(size,end).build()
+      o.transparencyData = G.create(alpha,0).build()
+      o.lifetime = life
+      if (spin) o.spinData = Spin.create(spin).build()
+      var frames = type === wisp ? soft : glint
+      var part = new Particle(f.level,o,frames,p[0],p[1],p[2],v[0],v[1],v[2])
+      engine[enqueue](part)
+    } else {
+      var b = B.create(types[type]).setRenderType(Blend.ADDITIVE).setColorData(col)
+        .setScaleData(G.create(size,end).build())
+        .setTransparencyData(G.create(alpha,0).build())
+        .setLifetime(life).enableNoClip().setMotion(v[0],v[1],v[2])
+      if (spin) b.setSpinData(Spin.create(spin).build())
+      b.spawn(f.level,p[0],p[1],p[2])
+    }
     f.count++
   }
 
@@ -321,11 +427,23 @@
     var v = add(still,back,-0.74)
     // Белая сердцевина, цветное пламя и мягкое свечение.
     var before = f.count
-    fx(f,q,wisp,c.light,0.042*size,0.019*size,0.89,2,v)
-    if (f.count === before) { s.prev = null; return }
-    fx(f,q,wisp,c.glow,0.098*size,0.055*size,0.66,2,v)
-    fx(f,q,wisp,c.glow,0.193*size,0.22*size,0.132,3,v)
-    fx(f,q,twinkle,c.body,0.106*size,0.042*size,0.41,2,v,0.13)
+    if (path === 'sheet') {
+      // Альфа-смешивание. Сначала ореол, белое ядро чуть ближе к глазам.
+      // Если при вспышке осталось мало мест, приоритет у ядра.
+      if (dot(q,q) < 0.09) { s.prev = null; return }
+      if (f.count < 21) fx(f,add(q,q,0.012),wisp,c.glow,0.216*size,0.25*size,0.25,3,v)
+      if (f.count < 23) fx(f,add(q,q,0.007),wisp,c.glow,0.105*size,0.066*size,0.86,2,v)
+      if (f.count < 23) fx(f,add(q,q,0.003),twinkle,c.body,0.092*size,0.038*size,0.47,2,v,0.13)
+      fx(f,q,wisp,c.light,0.049*size,0.023*size,1,2,v)
+      if (f.count === before) { s.prev = null; return }
+    } else {
+      fx(f,q,wisp,c.light,0.042*size,0.019*size,0.89,2,v)
+      if (f.count === before) { s.prev = null; return }
+      fx(f,q,wisp,c.glow,0.098*size,0.055*size,0.66,2,v)
+      fx(f,q,wisp,c.glow,0.193*size,0.22*size,0.132,3,v)
+      fx(f,q,twinkle,c.body,0.106*size,0.042*size,0.41,2,v,0.13)
+    }
+
     // Выгорающий след. На остановке оставляем только короткий язычок.
     var steps = dist < 0.009 ? 0 : Math.min(5,1+Math.floor(dist/0.054))
     for (var i = 0; i < steps; i++) {
@@ -414,35 +532,48 @@
     }
     var target = f.afk ? play(s,f) : roam(s,f)
     draw(s,f,target)
-    if (DEBUG && (s.t%100 === 0 || s.t===1 || (s.anim && s.k===1))) {
+    if (DEBUG && (s.t%100 === 0 || s.t===1 || s.lastPath !== path || (s.anim && s.k===1))) {
       var mode = f.afk ? 'afk/'+(s.anim || 'hover') : (f.peek ? 'peek' : 'roam/'+(s.trick || 'orbit'))
-      console.info('[wisp-client] tick='+s.t+' idle='+s.idle+' mode='+mode+' c='+s.c+
-        ' eye='+eye+' seen='+(s.seen||0)+' rel=('+s.q[0].toFixed(2)+','+(s.eyeS+s.q[1]).toFixed(2)+','+s.q[2].toFixed(2)+') particles='+f.count)
+      console.info('[wisp-client] path='+path+' shaders='+irisStatus+' tick='+s.t+
+        ' idle='+s.idle+' mode='+mode+' c='+s.c+' particles='+f.count)
+      s.lastPath = path
     }
+
     if (s.anim && s.k>=100) { s.anim = ''; s.gap = 26+rand(29) }
   }
 
   ClientEvents.tick(function (e) {
     if (!live) return
+    var p
     try {
-      var p = e.player
+      p = e.player
       if (!p) return
       clock++
-      if (!wisp) prepare()
-      if (clock%20 === 1) {
-        var sh = shaders()
-        if (sh !== shaded) {
-          shaded = sh
-          if (sh) { until = 0; current = null; p.sendData('cw_wisp_vanilla_3',{v:3}) }
-          else p.sendData('cw_wisp_ready_3',{v:3})
-          if (DEBUG) console.info('[wisp-client] shaders='+sh)
-        }
+      // Сервер долго не отвечал (лаг, загрузка мира): не рисуем, но и не сдаёмся до перезахода.
+      // Готовность продолжает уходить раз в 60 тиков, ответ сервера снова включит отрисовку.
+      if (until && clock >= until) {
+        current = null
+        value = until = 0
+        if (DEBUG) console.info('[wisp-client] path='+path+' state-timeout, ждём ответ сервера')
       }
-      if (shaded) return
+      if (!path || clock%20 === 1) choose(p)
+      if (!live) return
+      // Без ответа на ready перестаём продлевать аренду, даже если sendData не бросал ошибку.
+      if (!until) until = clock+105
       if (clock%60 === 1) p.sendData('cw_wisp_ready_3',{v:3})
-      if (clock >= until || !value) { current = null; return }
-      tick(p)
-    } catch (err) { stop(err) }
+      if (!value) {
+        if (DEBUG && clock%100 === 0) console.info('[wisp-client] path='+path+' inactive particles=0')
+        return
+      }
+    } catch (err) {
+      console.error('[wisp-client] sync: '+err)
+      release(p,'sync-error')
+      return
+    }
+    try { tick(p) } catch (err) {
+      // Не рисуем второй комплект в том же тике, даже при частичном успехе.
+      disable(path,err)
+      if (failed.native) release(p,'native-error')
+    }
   })
 })()
-
