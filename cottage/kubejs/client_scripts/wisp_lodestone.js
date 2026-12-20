@@ -1,0 +1,407 @@
+// Cottage Witch • Wisp 3.0 | kubejs/client_scripts/wisp_lodestone.js
+// Только локальные частицы. Включение и цвет принадлежат серверу.
+;(function () {
+  var DEBUG = false
+  var ENABLED = true
+  if (!ENABLED) return
+  var B, Registry, G, C, Spin, Blend, wisp, star, sparkle, twinkle
+  var live = true, clock = 0, until = 0, value = 0, current = null
+  var AFK = 300
+
+  function stop(err) {
+    if (!live) return
+    live = false
+    current = null
+    console.error('[wisp-client] Отключён до перезапуска, ждём серверный эффект. '+err)
+  }
+
+  // Не запрашивать переключение, если клиенту недоступен Lodestone.
+  try {
+    var root = 'team.lodestar.lodestone.'
+    var lib = root+'systems.particle.'
+    B = Java.loadClass(lib+'WorldParticleBuilder')
+    Registry = Java.loadClass(root+'registry.common.particle.LodestoneParticleRegistry')
+    G = Java.loadClass(lib+'data.GenericParticleData')
+    C = Java.loadClass(lib+'data.ColorParticleData')
+    Spin = Java.loadClass(lib+'data.SpinParticleData')
+    Blend = Java.loadClass(lib+'world.LodestoneWorldParticleRenderType')
+  } catch (err) { stop(err); return }
+
+  function prepare() {
+    wisp = Registry.WISP_PARTICLE.get()
+    sparkle = Registry.SPARKLE_PARTICLE.get()
+    twinkle = Registry.TWINKLE_PARTICLE.get()
+    star = Registry.STAR_PARTICLE.get()
+    B.create(wisp).setRenderType(Blend.ADDITIVE).setScaleData(G.create(0.1,0).build())
+      .setTransparencyData(G.create(1,0).build()).setSpinData(Spin.create(0.02).build())
+      .setColorData(C.create(1,1,1,1,1,1).build()).setLifetime(3).enableNoClip()
+    if (DEBUG) console.info('[wisp-client] Lodestone готов')
+  }
+
+  NetworkEvents.dataReceived('cw_wisp_state_3',function (e) {
+    if (!live) return
+    try {
+      var v = Number(e.data.getInt('value'))
+      if (!(v >= 0 && v <= 9)) return
+      if (DEBUG && (v !== value || !until)) console.info('[wisp-client] sync='+v)
+      if (!v || !value) current = null
+      value = v
+      until = clock+105
+    } catch (err) { stop(err) }
+  })
+
+  ClientEvents.loggedOut(function () {
+    current = null
+    value = clock = until = 0
+  })
+
+  var PI = 3.141592653589793, TAU = 2 * PI, RAD = PI / 180
+  // Порядок соответствует старому wisp_color.
+  var colors = [
+    ['золотой', '#FFC84D', [255, 159, 41]],
+    ['лунный', '#DDE6FF', [149, 173, 255]],
+    ['небесный', '#73CCFF', [51, 160, 255]],
+    ['бирюзовый', '#4DFFD9', [31, 222, 193]],
+    ['изумрудный', '#80FF66', [66, 211, 91]],
+    ['розовый', '#FF8CCC', [255, 95, 180]],
+    ['аметистовый', '#BF80FF', [162, 83, 255]],
+    ['рубиновый', '#FF594D', [241, 48, 54]],
+    ['радужный', '#FF9CF0', null]
+  ]
+  var shows = ['heart','smile','star','pop','spiral','eight','flower','firefly','ring','sleepy']
+
+  function rand(n) { return Math.floor(Math.random() * n) }
+  function sign(x) { return x < 0 ? -1 : 1 }
+  function wrap(a) { return a - TAU * Math.floor((a + PI) / TAU) }
+  function add(a,b,k) { return [a[0]+k*b[0], a[1]+k*b[1], a[2]+k*b[2]] }
+  function dot(a,b) { return a[0]*b[0]+a[1]*b[1]+a[2]*b[2] }
+  // Все смещения от глаз в мировых осях. Перспектива нужна только для визитов и АФК.
+  function view(f,d,x,y) {
+    var z = d*f.cp + y*f.sp, k = f.scale
+    return [(-f.sy*z-f.cy*x)*k, (y*f.cp-d*f.sp)*k, (f.cy*z-f.sy*x)*k]
+  }
+
+  // Все цвета для Lodestone лежат в диапазоне 0..1.
+  function palette(s) {
+    var v = colors[s.c][2], a = s.t*0.026+s.phase
+    if (!v) v = [157+98*Math.cos(a),157+98*Math.cos(a-TAU/3),157+98*Math.cos(a+TAU/3)]
+    function rgb(weight,base) {
+      var r = v[0]/255, g = v[1]/255, b = v[2]/255
+      return [base+r*r*weight,base+g*g*weight,base+b*b*weight]
+    }
+    var hue = rgb(1,0), hot = rgb(0.45,0.55), pale = rgb(0.15,0.85)
+    function shade(x,y) { return C.create(x[0],x[1],x[2],y[0],y[1],y[2]).build() }
+    return {body:shade(hot,hue),glow:shade(hue,hue),light:shade(pale,hot),ink:shade(hue,hot)}
+  }
+
+  var still = [0,0,0]
+  function fx(f,q,type,col,size,end,alpha,life,motion,spin) {
+    if (f.count >= 24) return
+    if (!f.afk) {
+      var d = (f.cy*q[2]-f.sy*q[0])*f.cp - q[1]*f.sp, r2 = dot(q,q)
+      if (r2 < 0.25 || (d > 0 && d*d > r2*(f.peek ? 0.74 : 0.30))) return
+    }
+    var p = add(f.eye,q,1), v = motion || still
+    var b = B.create(type).setRenderType(Blend.ADDITIVE).setColorData(col)
+      .setScaleData(G.create(size,end).build())
+      .setTransparencyData(G.create(alpha,0).build())
+      .setLifetime(life).enableNoClip().setMotion(v[0],v[1],v[2])
+    if (spin) b.setSpinData(Spin.create(spin).build())
+    b.spawn(f.level,p[0],p[1],p[2])
+    f.count++
+  }
+
+  function burst(f,q) {
+    fx(f,q,wisp,f.c.glow,0.09,0.44,0.68,7)
+    fx(f,q,star,f.c.light,0.21,0.04,0.95,7,null,0.14)
+    for (var i = 0; i < 12; i++) {
+      var a = TAU*i/12, r = 0.015+Math.random()*0.026
+      var v = view(f,0.005*Math.cos(3*a),r*Math.cos(a),r*Math.sin(a))
+      fx(f,q,i%3 ? wisp : sparkle,i%2 ? f.c.glow : f.c.body,0.038,0.005,0.94,10+rand(5),v,0.13)
+    }
+  }
+
+  function schedule(s) {
+    s.wait = 305 + rand(101)
+    s.len = Math.round(s.wait*3/17)+6  // включая подлёт из-за плеча
+    s.visit = 0
+  }
+
+  function reset(s,yaw) {
+    s.dir = rand(2)*2-1
+    s.a = yaw + s.dir*2.12
+    s.speed = 0
+    s.trick = ''
+    s.rest = 50 + rand(90)
+    s.q = s.prev = null
+    s.idle = 0
+    s.anim = ''
+    s.anchor = null
+    schedule(s)
+  }
+
+  // Угол орбиты хранится в мире. На границе обзора огонёк разворачивается.
+  function roam(s,f) {
+    var t = s.t, a = t*0.048+s.phase, b = t*0.083-s.phase
+    if (s.visit > 0 || --s.wait <= 0) {
+      if (!s.visit) {
+        s.side = sign(Math.sin(s.a-f.yaw))
+        s.visit = s.len
+        s.trick = ''
+      }
+      f.peek = true
+      s.a = f.yaw + s.side*1.52
+      s.dir = s.side
+      if (--s.visit === 0) schedule(s)
+      return view(f,1.38+0.08*Math.sin(a),s.side*(1.02+0.08*Math.cos(b)),0.57+0.07*Math.sin(t*0.22))
+    }
+    if (!s.trick && --s.rest <= 0) {
+      s.trick = ['loop','dart','perch','bounce','twirl'][rand(5)]
+      s.n = 0
+      s.duration = s.trick === 'perch' ? 85 : 38 + rand(19)
+      s.rest = 90 + rand(130)
+      if (rand(3) === 0) s.dir *= -1
+    }
+    var r = 1.12+0.15*Math.sin(b), y = 0.09+0.23*Math.sin(a)+0.07*Math.cos(2*b)
+    var speed = 0.037+0.014*Math.sin(a*0.73)
+    if (s.trick) {
+      var u = ++s.n/s.duration, w = Math.sin(PI*u), h = TAU*u
+      if (s.trick === 'loop') { r += 0.31*Math.sin(h); y += 0.36*(1-Math.cos(h)) }
+      if (s.trick === 'dart') speed *= 1+3*w
+      if (s.trick === 'perch') { r += (0.62-r)*w; y += (-0.10-y)*w; speed *= 1-w }
+      if (s.trick === 'bounce') y += 0.48*w*Math.abs(Math.sin(1.5*h))
+      if (s.trick === 'twirl') { r += 0.26*w*Math.cos(2*h); y += 0.26*w*Math.sin(2*h) }
+      if (s.n >= s.duration) s.trick = ''
+    }
+    s.speed += (s.dir*speed-s.speed)*0.18
+    s.a = wrap(s.a+s.speed)
+    var rel = wrap(s.a-f.yaw)
+    if (Math.abs(rel) < 1.38) {
+      s.dir = sign(rel)
+      s.a = f.yaw + s.dir*1.38
+      s.speed = 0.012*s.dir
+    }
+    return [-Math.sin(s.a)*r,y,Math.cos(s.a)*r]
+  }
+
+  // 30 точек, обновление за пять тиков. Улыбка подмигивает.
+  function point(name,i,k) {
+    var a = TAU*i/30, v = Math.sin(a)
+    if (name === 'heart') return [0.36*v*v*v,0.05+0.022*(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))]
+    if (name === 'smile') {
+      if (i < 18) return [0.37*Math.cos(TAU*i/18),0.37*Math.sin(TAU*i/18)]
+      if (i < 20) return [-0.14,0.08+0.06*(i-18)]
+      if (i < 22) return k > 55 && k < 70 ? [0.11+0.06*(i-20),0.1] : [0.14,0.08+0.06*(i-20)]
+      a = PI*(i-22)/7
+      return [-0.19*Math.cos(a),-0.06-0.13*Math.sin(a)]
+    }
+    function tip(j) {
+      var r = j%2 ? 0.18 : 0.41
+      return [r*Math.sin(j*PI/5),r*Math.cos(j*PI/5)]
+    }
+    var j = Math.floor(i/3), p = tip(j), q = tip(j+1), m = (i%3)/3
+    return [p[0]+(q[0]-p[0])*m,p[1]+(q[1]-p[1])*m]
+  }
+
+  function nextShow(s) {
+    if (!s.deck.length) s.deck = shows.slice()
+    var i = rand(s.deck.length)
+    if (s.deck[i] === s.last && s.deck.length > 1) i = (i+1)%s.deck.length
+    s.anim = s.last = s.deck.splice(i,1)[0]
+    s.k = 0
+    s.side = rand(2)*2-1
+  }
+
+  function play(s,f) {
+    if (!s.anim && s.gap-- <= 0) nextShow(s)
+    var n = s.anim, t = s.t
+    if (!n) {
+      if (s.idle < AFK+10) return view(f,0.26,s.side*1.34,0.38)
+      return view(f,1.68+0.12*Math.cos(t*0.09),0.35*Math.sin(t*0.07),0.11*Math.cos(t*0.13))
+    }
+    var k = s.k++, a = TAU*k/100, x = s.side, r, i, p, b
+    if (n === 'heart' || n === 'smile' || n === 'star') {
+      var size = n === 'heart' ? 1+0.06*Math.sin(k*0.34) : 1
+      if (k >= 14 && k < 90) {
+        for (i = k%6; i < 30; i += 6) {
+          p = point(n,i,k)
+          fx(f,view(f,1.8,size*p[0],0.06+size*p[1]),wisp,f.c.ink,0.034*f.scale,0.017*f.scale,1,9)
+          if (n !== 'smile' || i < 18 || (i >= 22 && i < 29)) {
+            var other = point(n,n==='smile' && i===17 ? 0 : (i+1)%30,k)
+            fx(f,view(f,1.8,size*(p[0]+other[0])/2,0.06+size*(p[1]+other[1])/2),wisp,f.c.glow,0.03*f.scale,0.018*f.scale,0.95,9)
+          }
+          if (n === 'star' && i%6===0) fx(f,view(f,1.8,p[0],0.06+p[1]),sparkle,f.c.light,0.056*f.scale,0.01,1,9,null,0.12)
+        }
+      }
+      if (n === 'smile') return view(f,1.8,0.47*Math.cos(a),0.06+0.47*Math.sin(a))
+      i = Math.floor(k*0.3)
+      p = point(n,i,k)
+      var next = point(n,(i+1)%30,k), m = k*0.3-i
+      return view(f,1.8,(p[0]+(next[0]-p[0])*m)*size,0.06+(p[1]+(next[1]-p[1])*m)*size)
+    }
+    if (n === 'pop') {
+      var j = Math.floor(k/25), u = k%25
+      if (u === 19) burst(f,s.q)
+      if (u >= 19) { s.prev = null; return null }
+      p = view(f,1.71,x*(j%2 ? -1 : 1)*(0.47+0.08*Math.sin(k*0.3)),[0.24,-0.18,-0.26,0.30][j]+0.04*Math.sin(k*0.42))
+      if (u === 0 && j > 0) { s.q = null; burst(f,p) }
+      f.pulse = 0.38+0.62*Math.min(1,(u+1)/5,(19-u)/5)
+      return p
+    }
+    if (n === 'sleepy') {
+      var z = k%32
+      if (z < 23) {
+        var path = [[-1,1],[0,1],[1,1],[0.33,0.33],[-0.33,-0.33],[-1,-1],[0,-1],[1,-1]]
+        for (i = z%3; i < path.length; i += 3) {
+          r = 0.063+k*0.0005
+          fx(f,view(f,1.75,0.23*x+z*0.009+path[i][0]*r,0.06+z*0.015+path[i][1]*r),wisp,f.c.body,0.029*f.scale,0.008,1,7,[0,0.01,0])
+        }
+      }
+      return view(f,1.75,0.23*x+0.05*Math.cos(a),-0.19+0.055*Math.sin(2*a))
+    }
+    if (n === 'firefly') {
+      if (k%20 === 0) s.fly = view(f,1.53+0.4*Math.random(),x*(k%40 ? -1 : 1)*(0.25+0.42*Math.random()),0.62*Math.random()-0.31)
+      return s.fly
+    }
+    if (n === 'ring') {
+      r = 0.08+0.014*(k%33)
+      for (i = 0; i < 5; i++) {
+        b = TAU*i/5+0.31*k
+        fx(f,view(f,1.74,r*Math.cos(b),r*Math.sin(b)),i===0 ? sparkle : wisp,f.c.ink,0.039*f.scale,0.006,0.96,10)
+      }
+      return view(f,1.74,0,0.04*Math.sin(4*a))
+    }
+    if (n === 'eight') return view(f,1.76+0.14*Math.cos(2*a),x*0.61*Math.sin(2*a),0.23*Math.sin(4*a))
+    r = n === 'flower' ? 0.47*Math.sin(2*a) : 0.50*Math.sin(a/2)
+    b = n === 'flower' ? a : 3*a
+    return view(f,1.76-0.18*Math.sin(a),x*r*Math.cos(b),r*Math.sin(b))
+  }
+
+  function draw(s,f,target) {
+    if (!target) return
+    if (!s.q) { s.q = target; s.v = [0,0,0] }
+    s.v = add(add(still,s.v,0.52),add(target,s.q,-1),0.19)
+    s.q = add(s.q,s.v,Math.min(1,0.24/Math.sqrt(dot(s.v,s.v)+0.000001)))
+    var q = s.q, c = f.c, a = s.t*0.19+s.phase
+    var size = (1+0.06*Math.sin(a)+0.035*Math.sin(2.7*a))*f.pulse
+    if (!f.afk && !f.peek) size *= 0.8
+    if (f.peek || f.afk) size *= f.scale
+    var pos = add(f.eye,q,1), back = s.prev ? add(s.prev,pos,-1) : still
+    var dist = Math.sqrt(dot(back,back))
+    if (dist > 0.79) { back = still; dist = 0 }
+    var v = add(still,back,-0.74)
+    // Белая сердцевина, цветное пламя и мягкое свечение.
+    var before = f.count
+    fx(f,q,wisp,c.light,0.042*size,0.019*size,0.89,2,v)
+    if (f.count === before) { s.prev = null; return }
+    fx(f,q,wisp,c.glow,0.098*size,0.055*size,0.66,2,v)
+    fx(f,q,wisp,c.glow,0.193*size,0.22*size,0.132,3,v)
+    fx(f,q,twinkle,c.body,0.106*size,0.042*size,0.41,2,v,0.13)
+    // Выгорающий след. На остановке оставляем только короткий язычок.
+    var steps = dist < 0.009 ? 0 : Math.min(5,1+Math.floor(dist/0.054))
+    for (var i = 0; i < steps; i++) {
+      var u = (i+0.5)/steps
+      fx(f,add(q,back,u),wisp,c.glow,(0.066-0.021*u)*size,0.005,0.47,6,[0,0.004,0])
+    }
+    s.prev = pos
+    // Две искры разного размера огибают ядро по наклонным орбитам.
+    var angle = s.t*0.23+s.phase
+    for (var j = 0; j < 2; j++) {
+      var h = angle+j*PI, wide = j ? 0.118 : 0.149
+      var dx = wide*Math.cos(h), dy = 0.076*Math.sin(h*2)+0.049*Math.cos(h)
+      var off = view(f,0.065*Math.sin(h),dx,dy)
+      var sat = add(q,off,f.pulse)
+      fx(f,sat,j ? wisp : sparkle,j ? c.body : c.light,(j ? 0.021 : 0.038)*size,0.005,0.9,3,v,0.12)
+    }
+    if (s.t%4===0) {
+      var lift = view(f,0.003,0.008*Math.sin(a*3),0.016)
+      fx(f,add(q,view(f,0,0.04*Math.cos(a),0.05),1),sparkle,c.body,0.032*size,0.003,0.92,13,lift,0.19)
+    }
+  }
+
+  function tick(p) {
+    if (!current) current = {t:0,phase:Math.random()*TAU,deck:[],last:'',dim:null,wake:true}
+    var s = current
+    if (s.c !== value-1) { s.c = value-1; s.wake = true }
+    var pos = [Number(p.x),Number(p.y),Number(p.z)], dim = String(p.level.dimension)
+    var yaw = wrap(Number(p.yaw)*RAD), pitch = Number(p.pitch)*RAD
+    if (!(dot(pos,pos) >= 0 && Math.abs(yaw)+Math.abs(pitch)<10 && dim.indexOf(':')>0)) throw 'Позиция или камера недоступны'
+    s.t++
+    var step = s.pos ? add(pos,s.pos,-1) : still
+    if (s.dim !== dim || dot(step,step) > 9) reset(s,yaw)
+    s.dim = dim
+    s.pos = pos
+    var eye = 1.62
+    if (!s.noEye) {
+      try {
+        var actual = Number(p.eyeHeight)
+        if (actual >= 0.15 && actual <= 5) eye = actual
+        else s.noEye = true
+      } catch (ignored) { s.noEye = true }
+    }
+    if (s.noEye && !s.noSneak) {
+      try { if (p.shiftKeyDown === true) eye = 1.27 } catch (ignored) { s.noSneak = true }
+    }
+    if (s.eye !== eye) s.wake = true
+    s.eye = eye
+
+    // Дополнительный сигнал активности, если Rhino видит эти свойства.
+    if (s.idle > 0 && !s.noHands) {
+      try {
+        if (p.swinging === true || p.usingItem === true) s.wake = true
+      } catch (ignored) { s.noHands = true }
+    }
+    // Сравнение с началом покоя замечает и очень медленный поворот.
+    var delta = s.anchor ? add(pos,s.anchor,-1) : [0,0,0]
+    if (!s.anchor || s.wake || dot(delta,delta) > 0.0004 ||
+        Math.abs(wrap(yaw-s.yaw))+Math.abs(pitch-s.pitch) > 0.35*RAD) {
+      if (s.idle >= AFK) {
+        s.a = yaw+s.side*1.65
+        s.dir = s.side
+        s.anim = ''
+        s.prev = null
+        schedule(s)
+      }
+      s.wake = false
+      s.anchor = pos
+      s.yaw = yaw
+      s.pitch = pitch
+      s.idle = 0
+    } else s.idle++
+    if (s.idle === AFK) {
+      s.trick = s.anim = ''
+      s.visit = 0
+      s.side = sign(Math.sin(s.a-yaw))
+      s.gap = 30
+    }
+    var cp = Math.cos(pitch), sp = Math.sin(pitch)
+    var f = {
+      level:p.level, c:palette(s), count:0,
+      eye:[pos[0],pos[1]+eye,pos[2]], yaw:yaw, cy:Math.cos(yaw), sy:Math.sin(yaw),
+      cp:cp, sp:sp, scale:Math.max(0.45,Math.min(1,(eye-0.12)/Math.max(0.1,2.04*sp+0.56*cp))),
+      afk:s.idle >= AFK, peek:false, pulse:1
+    }
+    var target = f.afk ? play(s,f) : roam(s,f)
+    draw(s,f,target)
+    if (DEBUG && (s.t%100 === 0 || s.t===1 || (s.anim && s.k===1))) {
+      var mode = f.afk ? 'afk/'+(s.anim || 'hover') : (f.peek ? 'peek' : 'roam/'+(s.trick || 'orbit'))
+      console.info('[wisp-client] tick='+s.t+' idle='+s.idle+' mode='+mode+' c='+s.c+
+        ' eye='+eye+' rel=('+s.q[0].toFixed(2)+','+(eye+s.q[1]).toFixed(2)+','+s.q[2].toFixed(2)+') particles='+f.count)
+    }
+    if (s.anim && s.k>=100) { s.anim = ''; s.gap = 26+rand(29) }
+  }
+
+  ClientEvents.tick(function (e) {
+    if (!live) return
+    try {
+      var p = e.player
+      if (!p) return
+      clock++
+      if (!wisp) prepare()
+      if (clock%60 === 1) p.sendData('cw_wisp_ready_3',{v:3})
+      if (clock >= until || !value) { current = null; return }
+      tick(p)
+    } catch (err) { stop(err) }
+  })
+})()
+
