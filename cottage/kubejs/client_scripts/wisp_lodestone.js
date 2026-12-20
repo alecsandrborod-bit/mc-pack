@@ -1,4 +1,4 @@
-// Cottage Witch • Wisp 3.1 | kubejs/client_scripts/wisp_lodestone.js
+// Cottage Witch • Wisp 3.2 | kubejs/client_scripts/wisp_lodestone.js
 // Только локальные частицы. Включение и цвет принадлежат серверу.
 ;(function () {
   var DEBUG = false
@@ -26,6 +26,16 @@
     Spin = Java.loadClass(lib+'data.SpinParticleData')
     Blend = Java.loadClass(lib+'world.LodestoneWorldParticleRenderType')
   } catch (err) { stop(err); return }
+
+  // 3.2: частицы Lodestone не видны с шейдерами Oculus (у них свои GL-шейдеры).
+  // Если шейдер включён, отдаём огонёк серверу: он рисует ванильными частицами,
+  // которые видны с шейдерами (и другим игрокам). Выключил шейдер — снова Lodestone.
+  var Iris = null, shaded = false
+  try { Iris = Java.loadClass('net.irisshaders.iris.api.v0.IrisApi') } catch (ignored) { Iris = null }
+  function shaders() {
+    if (!Iris) return false
+    try { return String(Iris.getInstance().isShaderPackInUse()) === 'true' } catch (err) { Iris = null; return false }
+  }
 
   function prepare() {
     wisp = Registry.WISP_PARTICLE.get()
@@ -419,6 +429,16 @@
       if (!p) return
       clock++
       if (!wisp) prepare()
+      if (clock%20 === 1) {
+        var sh = shaders()
+        if (sh !== shaded) {
+          shaded = sh
+          if (sh) { until = 0; current = null; p.sendData('cw_wisp_vanilla_3',{v:3}) }
+          else p.sendData('cw_wisp_ready_3',{v:3})
+          if (DEBUG) console.info('[wisp-client] shaders='+sh)
+        }
+      }
+      if (shaded) return
       if (clock%60 === 1) p.sendData('cw_wisp_ready_3',{v:3})
       if (clock >= until || !value) { current = null; return }
       tick(p)
