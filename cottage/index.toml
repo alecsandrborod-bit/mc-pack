@@ -30,7 +30,7 @@ hash = "5be95b405a93d1b993273c35001794e7505e27b28594f22ebe37137c54339aa6"
 
 [[files]]
 file = "kubejs/client_scripts/wisp_lodestone.js"
-hash = "997b284971219096e5824e8c09ddd25fb77923c2484279285e94461450974424"
+hash = "387ae68a9d1f67e7d82501bf42f7d5c3b88e4c0446974584db159dd155237bc6"
 
 [[files]]
 file = "mods/toms-storage.pw.toml"
