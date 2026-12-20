@@ -5,6 +5,10 @@ file = "config/flywheel-client.toml"
 hash = "f8b0adbc24fc40159fdcc1b1a109cf4afe8089318d3fe8b4a131d279f064bddd"
 
 [[files]]
+file = "config/lodestone-client.toml"
+hash = "eb2fbecb7f5ab3854120dc689777d58678d512f51ce4ff78a3fd23764321dd32"
+
+[[files]]
 file = "config/friendsandfoes.json"
 hash = "baf34d4db70b959ede32f803ca3ca7c1e1fb680ae08eabdc2baf38848eef3f3a"
 
@@ -26,7 +30,7 @@ hash = "5be95b405a93d1b993273c35001794e7505e27b28594f22ebe37137c54339aa6"
 
 [[files]]
 file = "kubejs/client_scripts/wisp_lodestone.js"
-hash = "3146678252b982f6df0aca247df776f6c906bd778d13388875d126b485ef9de6"
+hash = "997b284971219096e5824e8c09ddd25fb77923c2484279285e94461450974424"
 
 [[files]]
 file = "mods/toms-storage.pw.toml"
