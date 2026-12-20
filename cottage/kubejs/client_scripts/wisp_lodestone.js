@@ -141,16 +141,21 @@
   function roam(s,f) {
     var t = s.t, a = t*0.048+s.phase, b = t*0.083-s.phase
     if (s.visit > 0 || --s.wait <= 0) {
+      // 3.1: напоминание закреплено в мире у верхнего края кадра, а не на камере:
+      // если повернуться к огоньку, он не уезжает вместе со взглядом.
       if (!s.visit) {
         s.side = sign(Math.sin(s.a-f.yaw))
         s.visit = s.len
         s.trick = ''
+        s.va = f.yaw + s.side*0.62
       }
       f.peek = true
-      s.a = f.yaw + s.side*1.52
+      s.a = s.va + 0.05*Math.cos(b)
       s.dir = s.side
-      if (--s.visit === 0) schedule(s)
-      return view(f,1.38+0.08*Math.sin(a),s.side*(1.02+0.08*Math.cos(b)),0.57+0.07*Math.sin(t*0.22))
+      s.speed = 0
+      if (--s.visit === 0) { schedule(s); s.seen = 0; s.out = 0 }
+      var pr = 1.45+0.08*Math.sin(a)
+      return [-Math.sin(s.a)*pr,0.45+0.07*Math.sin(t*0.22)+f.lift,Math.cos(s.a)*pr]
     }
     if (!s.trick && --s.rest <= 0) {
       s.trick = ['loop','dart','perch','bounce','twirl'][rand(5)]
@@ -287,6 +292,7 @@
     // поэтому не прилипает к камере, отстаёт на бегу и плавно реагирует на присед.
     var tw = add(f.eye,target,1)
     if (!s.q || !s.w) { s.w = tw; s.v = [0,0,0] }
+    else s.w = add(s.w,f.step,0.6)  // часть шага игрока сразу: на коне и элитрах не отстаёт
     var gap = add(tw,s.w,-1)
     if (dot(gap,gap) > 36) { s.w = tw; s.v = [0,0,0]; s.prev = null; gap = [0,0,0] }
     var tight = f.afk || f.peek
@@ -394,7 +400,7 @@
       level:p.level, c:palette(s), count:0,
       eye:[pos[0],pos[1]+s.eyeS,pos[2]], lift:1.62-s.eyeS, yaw:yaw, cy:Math.cos(yaw), sy:Math.sin(yaw),
       cp:cp, sp:sp, scale:Math.max(0.45,Math.min(1,(s.eyeS-0.12)/Math.max(0.1,2.04*sp+0.56*cp))),
-      afk:s.idle >= AFK, peek:false, pulse:1
+      afk:s.idle >= AFK, peek:false, pulse:1, step:dot(step,step) > 9 ? [0,0,0] : step
     }
     var target = f.afk ? play(s,f) : roam(s,f)
     draw(s,f,target)
