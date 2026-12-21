@@ -1,7 +1,7 @@
 // Cottage Witch • Wisp 3.3 | kubejs/client_scripts/wisp_lodestone.js
 // Совместим с сервером 3.2. Состояние и цвет задаёт сервер.
 ;(function () {
-  var DEBUG = true
+  var DEBUG = false
   var RENDER = 'auto'  // auto | sheet | native | server
   var clock = 0, until = 0, value = 0, current = null, live = true
   var AFK = 300, path = '', failed = {}, irisStatus = 'unknown'
